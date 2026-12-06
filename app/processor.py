@@ -8,8 +8,6 @@ load_dotenv()
 
 
 def process_invoice(invoice_text):
-    client = genai.Client()
-
     prompt = f"""
     Extract invoice information from the following text.
 
@@ -24,20 +22,38 @@ def process_invoice(invoice_text):
     - total_amount (number)
     """
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json"
-            }
-        )
+    client = None
 
-        invoice_data = json.loads(response.text)
+    try:
+        client = genai.Client()
+
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json"
+                }
+            )
+        except Exception as error:
+            raise RuntimeError(
+                f"Gemini API request failed: {error}"
+            ) from error
+
+        if not response.text:
+            raise ValueError("Gemini returned an empty response.")
+
+        try:
+            invoice_data = json.loads(response.text)
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                "Gemini returned invalid JSON."
+            ) from error
 
         validate_invoice(invoice_data)
 
         return invoice_data
 
     finally:
-        client.close()
+        if client is not None:
+            client.close()
